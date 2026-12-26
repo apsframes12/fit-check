@@ -33,7 +33,7 @@ export async function renderLaundry() {
     <div class="block card settings">
       <div class="kicker">Your wash rhythm</div>
       <div class="field"><span>Usual wash night <small class="faint">on Docket as a repeating Laundry task</small></span><div class="days">${WD.map((d, i) => `<button class="day ${wdays.includes(i) ? 'on' : ''}" data-d="${i}">${d[0]}<small>${d}</small></button>`).join('')}</div></div>
-      <p class="jarvis-line">${I.zap}<span>Any day you do laundry, tell Jarvis <b>“I did laundry today.”</b> It's checked off on Docket and the hamper empties here. Other days count too, like after a trip.</span></p>
+      <p class="claude-line">${I.zap}<span>Any day you do laundry, tell Claude <b>“I did laundry today.”</b> It's checked off on Docket and the hamper empties here. Other days count too, like after a trip. You can also check off Laundry in Docket.</span></p>
       <p class="faint small">Each piece goes to the hamper after its own number of wears (tees after 1, jeans after 4, hoodies after 3). Change it on any piece in the closet.</p>
     </div>
   </section>`;

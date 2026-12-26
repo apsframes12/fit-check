@@ -1,4 +1,4 @@
-// Fit Check actions for the Hideaway (Jarvis and other apps copy this file into their kit).
+// Fit Check actions for the Hideaway. Docket and the Claude inbox (kit/inbox.js) call these; other apps copy this file into their kit.
 // Self-contained: needs only the shared store passed in.
 //   closet.today                         -> { ok, items:[names], why:[..] }  today's picked outfit
 //   closet.wore          {items?:[names]} -> logs what you wore (no items = today's pick); pieces go to the hamper when due
@@ -91,7 +91,7 @@ export async function ensureLaundrySchedule(store, days = [0], time = '20:00') {
   const all = await store.all(DI, { withDeleted: true });
   if (all.some((i) => i.id === LAUNDRY_ID)) return null; // exists (or he deleted it: leave it gone)
   let first = sod(new Date()); while (!days.includes(first.getDay())) first = addDays(first, 1);
-  return store.put(DI, { id: LAUNDRY_ID, kind: 'task', title: 'Laundry', notes: 'Tell Jarvis "I did laundry" and Fit Check empties the hamper.',
+  return store.put(DI, { id: LAUNDRY_ID, kind: 'task', title: 'Laundry', notes: 'Tell Claude "I did laundry" (or check this off) and Fit Check empties the hamper.',
     category_id: 'cat-personal', start_at: atTime(first, time).toISOString(), end_at: null, all_day: false, done: false, priority: 0,
     location: '', url: '', course: '', dress: null, remind: [], recur: { freq: 'weekly', interval: 1, days }, recur_skip: [], recur_done: [],
     checklist: [], source: 'fitcheck', laundry: true, created_at: Date.now() });
@@ -161,7 +161,7 @@ export async function apply(store, a) {
       let list = ids;
       if (!names.length) { const d = await store.get(D, todayKey()); if (!d) return { ok: false, message: 'No outfit picked today. Say which pieces you wore.' }; list = d.outfit; }
       if (!list.length) return { ok: false, missing };
-      await wear(store, list, p.date || todayKey(), { said: a.said || null, source: a.source || 'jarvis' });
+      await wear(store, list, p.date || todayKey(), { said: a.said || null, source: a.source || 'claude' });
       return { ok: true, logged: await by(list), missing };
     }
     case 'laundry_done': case 'did_laundry': {

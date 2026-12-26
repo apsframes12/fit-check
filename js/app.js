@@ -2,6 +2,7 @@
 import { HIDEAWAY, store, sync, google, unlock, lockNow, drainInbox, setting, toast, switcherHTML } from '../kit/hideaway.js';
 import { ymd, sod, addDays, fmtTime, WDL, MO } from '../kit/time.js';
 import { apply as closetApply } from '../kit/closet-actions.js';
+import { inbox } from '../kit/inbox.js';
 import * as D from './data.js';
 import { KINDS, SLOT_LABEL } from './taxonomy.js';
 import { dressCode, ACTIVITIES } from './context.js';
@@ -23,6 +24,8 @@ async function boot() {
     sync.auto(['closet', 'docket']);
     sync.onState((st) => { renderSync(st); if (st.status === 'idle') D.backupPhotos().catch(() => {}); });
     drainInbox('closet', closetApply).catch(() => {});
+    inbox.onState((st) => { if (st.status === 'idle' && st.last && st.last.length) { toast('From Claude: ' + st.last[st.last.length - 1], 3600); st.last = []; refresh(); } });
+    inbox.auto();
     D.syncLaundry().then((n) => n && toast(`Laundry logged: ${n} piece${n > 1 ? 's' : ''} back in the closet`)).catch(() => {});
   }
   shell();

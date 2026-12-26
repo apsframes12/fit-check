@@ -127,7 +127,7 @@ function card(j) {
       ${busy ? `<div class="rbusy"><span class="ring" style="--p:${Math.round((j.progress || 0) * 100)}"></span><small>${esc(j.status === 'waiting' ? 'In line' : j.step || 'Working')}</small></div>` : ''}
       ${j.status === 'failed' ? `<div class="rbusy bad"><small>Couldn't read this one</small></div>` : ''}
       <button class="rx" data-rm title="Skip">${I.x}</button>
-      ${d && !d.cutout ? '<span class="rflag">Background kept</span>' : ''}
+      ${d && !d.cutout ? '<span class="rflag">Background kept</span>' : d && d.keyProblem ? '<span class="rflag">Gemini key refused</span>' : ''}
     </div>
     ${d ? `<input class="rname" data-name value="${esc(d.name)}">
       <div class="rrow"><select class="input sm" data-kind>${kindOptions(d.kind)}</select></div>
@@ -183,7 +183,7 @@ async function saveAll() {
   const ready = Q.filter((j) => !j.saved && j.status === 'ready');
   let n = 0;
   for (const j of ready) {
-    const { alts, tagged, cutout, ...piece } = j.draft;
+    const { alts, tagged, cutout, via, keyProblem, ...piece } = j.draft;
     const rec = await D.savePiece({ ...piece, auto_tagged: !!tagged });
     await D.setPhoto(rec.id, j.blobs.full, j.blobs.thumb, { photo_w: j.blobs.w, photo_h: j.blobs.h });
     if (j.back) { await D.photos.put(`${rec.id}:back`, j.back.full); const cur = await D.store.get(D.C.pieces, rec.id); await D.store.put(D.C.pieces, { ...cur, has_back: true }); }

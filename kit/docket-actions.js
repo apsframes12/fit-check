@@ -62,18 +62,19 @@ export async function apply(store, a) {
   const cats = await categories(store);
   if (['docket.add_item', 'docket.add_task', 'docket.add_test', 'docket.add_event', 'docket.add_reminder', 'docket.add_assignment'].includes(t)) {
     if (!p.title) throw new Error('A title is needed');
+    if (p.id) { const had = (await store.all('docket.items', { withDeleted: true })).find((i) => i.id === String(p.id).slice(0, 80)); if (had) return { id: had.id, title: had.title, kind: had.kind, start_at: had.start_at, existed: true }; }
     const kind = p.kind || { 'docket.add_task': 'task', 'docket.add_test': 'test', 'docket.add_reminder': 'reminder', 'docket.add_assignment': 'assignment' }[t] || 'event';
     let start = p.start_at ? new Date(p.start_at) : null, end = p.end_at ? new Date(p.end_at) : null;
     if (!start && p.date) start = atTime(fromYmd(p.date), p.time || ((kind === 'test' || kind === 'assignment') ? '08:00' : '00:00'));
     if (!end && p.date && p.end_time) end = atTime(fromYmd(p.date), p.end_time);
     const allDay = p.all_day ?? (!!p.date && !p.time && !p.start_at && !['test', 'assignment'].includes(kind));
     const it = await store.put('docket.items', {
-      kind, title: String(p.title).slice(0, 300), notes: p.notes || '',
+      ...(p.id ? { id: String(p.id).slice(0, 80) } : {}), kind, title: String(p.title).slice(0, 300), notes: p.notes || '',
       category_id: guessCategory([p.title, p.course, p.notes].join(' '), cats, p.category),
       start_at: start ? start.toISOString() : null, end_at: end ? end.toISOString() : null, all_day: allDay,
       done: false, priority: p.priority ?? (kind === 'test' ? 2 : 0), location: p.location || '', url: p.url || '',
       course: p.course || '', dress: p.dress || null, remind: p.remind || DEFAULT_REMIND[kind] || [],
-      recur: p.recur || null, recur_skip: [], recur_done: [], checklist: [], source: a.source === 'jarvis' ? 'jarvis' : (p.source || 'manual'),
+      recur: p.recur || null, recur_skip: [], recur_done: [], checklist: [], source: ['jarvis', 'claude'].includes(a.source) ? a.source : (p.source || 'manual'),
       created_at: Date.now(),
     });
     return { id: it.id, title: it.title, kind: it.kind, start_at: it.start_at };
@@ -81,7 +82,7 @@ export async function apply(store, a) {
   if (t === 'docket.add_note') {
     const it = p.match || p.id ? await find(store, p) : null;
     if (!it) {
-      const n = await store.put('docket.items', { kind: 'note', title: p.title || String(p.note || '').slice(0, 60), notes: p.note || '', category_id: guessCategory(p.note, cats), start_at: null, created_at: Date.now(), source: a.source === 'jarvis' ? 'jarvis' : 'manual', remind: [], checklist: [] });
+      const n = await store.put('docket.items', { kind: 'note', title: p.title || String(p.note || '').slice(0, 60), notes: p.note || '', category_id: guessCategory(p.note, cats), start_at: null, created_at: Date.now(), source: ['jarvis', 'claude'].includes(a.source) ? a.source : 'manual', remind: [], checklist: [] });
       return { id: n.id, title: n.title };
     }
     it.notes = [it.notes, p.note].filter(Boolean).join('\n');

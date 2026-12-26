@@ -3,7 +3,7 @@
 //   closet.pieces    one record per piece of clothing
 //   closet.wears     one record per day worn { id: 'YYYY-MM-DD', day, items:[ids], context }
 //   closet.feedback  swaps / shuffles / loves, for learning taste
-//   closet.daily     today's pick { id: 'YYYY-MM-DD', outfit:[ids], names:[..], why:[..] } (Jarvis reads this)
+//   closet.daily     today's pick { id: 'YYYY-MM-DD', outfit:[ids], names:[..], why:[..] } (the Claude inbox and other apps read this)
 //   closet.profile   { id: 'me', prefs, learned }
 // Photos are blobs in their own local database, and copied to Drive's hidden app folder.
 import { store, sync, uid } from '../kit/store.js';
@@ -102,7 +102,7 @@ export async function history(days = 45) {
   return (await store.all(C.wears)).filter((w) => w.day >= from).sort((a, b) => b.day.localeCompare(a.day));
 }
 
-// Wearing + laundry live in kit/closet-actions.js so Jarvis does exactly the same thing.
+// Wearing + laundry live in kit/closet-actions.js so the Claude inbox and Docket do exactly the same thing.
 export const wear = (ids, day = today(), context = {}) => A.wear(store, ids, day, context);
 export const unwear = (day) => A.unwear(store, day);
 export const laundryDone = (ids = null) => A.laundryDone(store, ids);

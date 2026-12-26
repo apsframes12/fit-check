@@ -4,6 +4,7 @@ export { HIDEAWAY, APPS } from './config.js';
 export { store, sync, uid, useDatabase } from './store.js';
 export { google, NeedsGoogle, SCOPES } from './google.js';
 export { unlock, lockNow, isUnlocked } from './lock.js';
+export { inbox, INBOX_NAME } from './inbox.js';
 import { HIDEAWAY, APPS } from './config.js';
 import { store } from './store.js';
 

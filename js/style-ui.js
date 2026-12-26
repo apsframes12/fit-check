@@ -5,7 +5,15 @@ import { STYLES, KINDS } from './taxonomy.js';
 import { PALETTE, hexOf } from './colors.js';
 import { I, esc, $, $$, cap, relDay } from './ui.js';
 import { toast, google, sync, store } from '../kit/hideaway.js';
+import { inbox } from '../kit/inbox.js';
+import { geminiKey, setGeminiKey } from './vision.js';
 
+function inboxLine() {
+  const st = inbox.state;
+  if (!inbox.canRead()) return `<p class="small">To pick up what you tell Claude (like “I did laundry today”), Drive needs one more permission. <button class="linkbtn" data-reconn>Reconnect Google Drive</button></p>`;
+  const t = { nofile: 'waiting for Claude\u2019s first note', idle: 'on', checking: 'checking', error: 'paused', waiting: 'waiting to reconnect' }[st.status] || 'on';
+  return `<p class="small">Notes from Claude: <b>${t}</b>${st.applied ? ` · ${st.applied} applied this session` : ''}</p>`;
+}
 export async function renderStyle() {
   const el = $('#app'); const P = S.prefs; const L = S.learned || {};
   const live = S.pieces.filter((p) => !p.archived);
@@ -34,11 +42,19 @@ export async function renderStyle() {
       <label class="toggle"><input type="checkbox" data-pref="likes_chains" ${P.likes_chains ? 'checked' : ''}><span class="sw"></span><span><b>Suggest a chain</b><small>On casual days</small></span></label>
     </div>
     <div class="block card">
+      <div class="kicker">Smart tagging</div>
+      ${geminiKey() ? `<p class="small"><b>Gemini is on.</b> New photos get their type, colors, brand and dressiness from your own free Gemini key, saved on this device only.</p>
+        <div class="row"><button class="btn ghost" data-gemoff>Remove key</button></div>`
+      : `<p class="muted small">Fit Check tags photos on your phone for free. For sharper tags (type, brand, how dressy), paste a free Gemini key from Google AI Studio. Make a new project there just for Fit Check so it has its own free limit. The key stays on this device.</p>
+        <div class="row"><input class="input" placeholder="Gemini API key" data-gem autocomplete="off"><button class="btn" data-gemsave>Save</button></div>`}
+    </div>
+    <div class="block card">
       <div class="kicker">Backup</div>
       <p class="muted small">Your closet lives on this device. Google Drive keeps a private copy (a hidden app folder only the Hideaway apps can see) and keeps your phone and laptop in step.</p>
       ${!g ? `<p class="small">Google Drive backup is set up once for all your Hideaway apps. The steps are in Docket. When you have the Google client ID, paste it here or in any Hideaway app.</p>
         <div class="row"><input class="input" placeholder="Google client ID" data-cid><button class="btn" data-savecid>Save</button></div>`
       : conn ? `<p class="small"><b>Connected</b>${google.email('drive') ? ` as ${esc(google.email('drive'))}` : ''} · ${st.status === 'idle' ? 'backed up' : esc(st.status)}</p>
+        ${inboxLine()}
         <div class="row"><button class="btn" data-backup>${I.cloudup}Back up photos now</button><button class="btn ghost" data-disc>Disconnect</button></div>`
       : `<div class="row"><button class="btn primary" data-conn>${I.cloudup}Connect Google Drive</button></div>`}
       <div class="row" style="margin-top:10px"><button class="btn ghost" data-export>Download closet data</button></div>
@@ -58,6 +74,9 @@ export async function renderStyle() {
   $$('[data-pref]').forEach((c) => c.onchange = () => save((p) => { p[c.dataset.pref] = c.checked; }));
   const sc = $('[data-savecid]'); if (sc) sc.onclick = () => { const v = $('[data-cid]').value.trim(); if (!/\.apps\.googleusercontent\.com$/.test(v)) return toast('That doesn\u2019t look like a Google client ID'); google.setClientId(v); renderStyle(); };
   const cn = $('[data-conn]'); if (cn) cn.onclick = () => google.connect('drive', { account: true });
+  const gs = $('[data-gemsave]'); if (gs) gs.onclick = () => { const v = $('[data-gem]').value.trim(); if (v.length < 20) return toast('That key looks too short'); setGeminiKey(v); toast('Gemini key saved on this device'); renderStyle(); };
+  const go = $('[data-gemoff]'); if (go) go.onclick = () => { setGeminiKey(''); renderStyle(); };
+  const rc = $('[data-reconn]'); if (rc) rc.onclick = () => google.connect('drive');
   const dc = $('[data-disc]'); if (dc) dc.onclick = () => { google.disconnect('drive'); renderStyle(); };
   const bu = $('[data-backup]'); if (bu) bu.onclick = async () => { toast('Backing up…'); await sync.now(); const n = await D.backupPhotos(); toast(n ? `${n} photo${n === 1 ? '' : 's'} backed up` : 'Everything is already backed up'); };
   $('[data-export]').onclick = async () => {

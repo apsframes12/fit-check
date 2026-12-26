@@ -187,6 +187,46 @@ export async function brand(canvas) {
   } catch (e) { console.warn('ocr', e); return { brand: null, text: '' }; }
 }
 
+
+// ---------- optional: Gemini tagging (Avy's own free Google AI Studio key, kept on this device only) ----------
+export const geminiKey = () => localStorage.getItem('fitcheck.geminiKey') || '';
+export const setGeminiKey = (k) => k ? localStorage.setItem('fitcheck.geminiKey', k.trim()) : localStorage.removeItem('fitcheck.geminiKey');
+const GEMINI_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'];
+export async function geminiTag(canvas) {
+  const key = geminiKey(); if (!key) return null;
+  const c = document.createElement('canvas'); const sc = Math.min(1, 768 / Math.max(canvas.width, canvas.height));
+  c.width = Math.round(canvas.width * sc); c.height = Math.round(canvas.height * sc);
+  const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(canvas, 0, 0, c.width, c.height);
+  const b64 = c.toDataURL('image/jpeg', 0.85).split(',')[1];
+  const { PALETTE } = await import('./colors.js');
+  const prompt = `You are tagging one piece of clothing for a closet app. Reply with JSON only:
+{"kind": one of ${JSON.stringify(KIND_LIST)},
+ "colors": up to 3 of ${JSON.stringify(PALETTE.map((p) => p[0]))} (main color first),
+ "pattern": "solid" | "two-tone" | "pattern",
+ "brand": brand name if a logo or label is clearly visible, else "",
+ "styles": up to 2 of ${JSON.stringify(STYLES)},
+ "formality": 1-5 (1 athletic, 2 casual, 3 smart casual, 4 business casual, 5 formal),
+ "warmth": 0-5,
+ "name": short name like "Navy Nike hoodie"}`;
+  const body = { contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: 'image/jpeg', data: b64 } }] }], generationConfig: { responseMimeType: 'application/json', temperature: 0.1 } };
+  for (const m of GEMINI_MODELS) {
+    try {
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body) });
+      if (r.status === 404) continue;
+      if (!r.ok) { console.warn('gemini', m, r.status); if (r.status === 400 || r.status === 403) return { error: 'key' }; continue; }
+      const j = await r.json();
+      const txt = j.candidates?.[0]?.content?.parts?.map((q) => q.text || '').join('') || '';
+      const o = JSON.parse(txt.replace(/^```json|```$/g, '').trim());
+      if (!KIND_LIST.includes(o.kind)) continue;
+      const pal = PALETTE.map((p) => p[0]);
+      return { kind: o.kind, colors: (o.colors || []).filter((c2) => pal.includes(c2)).slice(0, 3), pattern: ['solid', 'two-tone', 'pattern'].includes(o.pattern) ? o.pattern : null,
+        brand: typeof o.brand === 'string' ? o.brand.slice(0, 40) : '', styles: (o.styles || []).filter((x2) => STYLES.includes(x2)).slice(0, 2),
+        formality: Math.min(5, Math.max(1, +o.formality || 0)) || null, warmth: Number.isFinite(+o.warmth) ? Math.min(5, Math.max(0, +o.warmth)) : null, name: typeof o.name === 'string' ? o.name.slice(0, 60) : '', model: m };
+    } catch (e) { console.warn('gemini', m, e); }
+  }
+  return null;
+}
+
 // ---------- the whole pipeline for one piece ----------
 // shots: { front: File, back?: File, tag?: File }. Returns a draft piece + blobs.
 export async function analyze(shots, onStep = () => {}) {
@@ -198,23 +238,31 @@ export async function analyze(shots, onStep = () => {}) {
   onStep('Reading colors', 0.7);
   const col = readColors(cut.canvas);
   onStep('Figuring out what it is', 0.75);
-  const t = await tag(cut.canvas, onStep).catch(() => ({ kind: cutOk ? guessByMask(cut.canvas) : 'tee', styles: [], alts: [], offline: true }));
+  const g = await geminiTag(cut.canvas).catch(() => null);
+  const gem = g && !g.error ? g : null;
+  const t = gem ? { kind: gem.kind, styles: gem.styles, alts: [] } : await tag(cut.canvas, onStep).catch(() => ({ kind: cutOk ? guessByMask(cut.canvas) : 'tee', styles: [], alts: [], offline: true }));
   if (t.offline && !cutOk) t.kind = 'tee';
-  onStep('Looking for a brand', 0.9);
-  let br = { brand: null };
-  if (shots.tag) br = await brand(await loadImage(shots.tag, 1400));
-  if (!br.brand) br = await brand(cut.canvas);
+  if (gem && gem.colors.length) { col.colors = gem.colors; }
+  if (gem && gem.pattern) col.pattern = gem.pattern;
+  let br = { brand: gem?.brand || null };
+  if (!br.brand) {
+    onStep('Looking for a brand', 0.9);
+    if (shots.tag) br = await brand(await loadImage(shots.tag, 1400));
+    if (!br.brand) br = await brand(cut.canvas);
+  }
   const enc = await encode(cut.canvas);
   let back = null;
   if (shots.back) {
     try { const bc = await loadImage(shots.back); const bcut = await cutout(bc).catch(() => ({ canvas: bc })); back = await encode(bcut.canvas); } catch {}
   }
-  const k = KINDS[t.kind] || KINDS.tee;
+  const k = { ...(KINDS[t.kind] || KINDS.tee) };
+  if (gem && gem.formality) k.formality = gem.formality;
+  if (gem && gem.warmth != null) k.warmth = gem.warmth;
   const colorWord = col.colors[0] === 'light denim' ? 'light wash' : col.colors[0];
   return {
     piece: { kind: t.kind, slot: k.slot, warmth: k.warmth, formality: k.formality, wash_after: k.wash, colors: col.colors, hex: col.hex, pattern: col.pattern,
       styles: t.styles || [], brand: br.brand || '', name: `${cap(colorWord)} ${br.brand ? br.brand + ' ' : ''}${k.label.toLowerCase()}`.replace(/\s+/g, ' ').trim(),
-      alts: t.alts || [], tagged: !t.offline, cutout: cutOk },
+      alts: t.alts || [], tagged: !t.offline, cutout: cutOk, via: gem ? 'gemini' : t.offline ? 'outline' : 'clip', keyProblem: !!(g && g.error) },
     blobs: enc, back,
   };
 }
