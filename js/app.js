@@ -23,10 +23,13 @@ async function boot() {
     sync.auto(['closet', 'docket']);
     sync.onState((st) => { renderSync(st); if (st.status === 'idle') D.backupPhotos().catch(() => {}); });
     drainInbox('closet', closetApply).catch(() => {});
-    D.autoLaundry().then((n) => n && toast(`Wash day passed: ${n} piece${n > 1 ? 's' : ''} back in the closet`)).catch(() => {});
+    D.syncLaundry().then((n) => n && toast(`Laundry logged: ${n} piece${n > 1 ? 's' : ''} back in the closet`)).catch(() => {});
   }
   shell();
-  store.on((cols, remote) => { if ([...cols].some((c) => c.startsWith('closet.') || c.startsWith('docket.'))) refresh({ keep: !remote ? true : true }); });
+  store.on((cols, remote) => {
+    if (remote && cols.has('docket.items') && !S.demo) D.syncLaundry().catch(() => {});
+    if ([...cols].some((c) => c.startsWith('closet.') || c.startsWith('docket.'))) refresh({ keep: true });
+  });
   addEventListener('hashchange', () => go(location.hash.slice(1) || 'today', false));
   await refresh();
   go(location.hash.slice(1) || 'today', false);
@@ -357,9 +360,9 @@ async function ahead() {
     }
   }
   // running low
-  const nextWash = (() => { const wd = S.prefs.wash_days || []; for (let i = 1; i <= 7; i++) { const d = addDays(sod(new Date()), i); if (wd.includes(d.getDay())) return { i, d }; } return null; })();
+  const nextWash = await D.nextWash(S.prefs.last_laundry).catch(() => null);
   const tops = clean.filter((p) => p.slot === 'top').length;
-  if (nextWash && tops < nextWash.i) out.push(`<p>${I.laundry}<span><b>${tops} clean top${tops === 1 ? '' : 's'} left</b> and wash day is ${nextWash.i === 1 ? 'tomorrow' : WDL[nextWash.d.getDay()]}. You might want a load sooner.</span></p>`);
+  if (nextWash && nextWash.i > 0 && tops < nextWash.i) out.push(`<p>${I.laundry}<span><b>${tops} clean top${tops === 1 ? '' : 's'} left</b> and wash day is ${nextWash.i === 1 ? 'tomorrow' : WDL[nextWash.d.getDay()]}. You might want a load sooner.</span></p>`);
   return out.length ? `<div class="ahead card"><div class="kicker">Heads up</div>${out.join('')}</div>` : '';
 }
 

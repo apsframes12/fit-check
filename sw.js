@@ -1,6 +1,6 @@
 // Fit Check offline shell. Big model files are cached by the browser the first time they're used.
-const V = 'fitcheck-v1';
-const SHELL = ['./', 'index.html', 'css/app.css?v=1', 'kit/hideaway.css', 'js/app.js?v=1', 'js/ui.js', 'js/data.js', 'js/engine.js', 'js/context.js', 'js/colors.js', 'js/taxonomy.js',
+const V = 'fitcheck-v2';
+const SHELL = ['./', 'index.html', 'css/app.css?v=2', 'kit/hideaway.css', 'js/app.js?v=2', 'js/ui.js', 'js/data.js', 'js/engine.js', 'js/context.js', 'js/colors.js', 'js/taxonomy.js',
   'js/closet-ui.js', 'js/add-ui.js', 'js/laundry-ui.js', 'js/style-ui.js', 'js/vision.js', 'kit/hideaway.js', 'kit/store.js', 'kit/google.js', 'kit/lock.js', 'kit/time.js', 'kit/config.js', 'kit/closet-actions.js', 'kit/docket-actions.js',
   'icons/icon-192.png', 'manifest.webmanifest'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(V).then((c) => c.addAll(SHELL)).catch(() => {})); self.skipWaiting(); });

@@ -309,3 +309,7 @@ main#app { padding-bottom: calc(var(--tabh) + 30px + var(--safe-b)); }
 .mini b { font-size: 12px; font-weight: 600; line-height: 1.2; } .mini small { font-size: 11px; }
 .swatches.pref .sw b { font-size: 12px; }
 .crash { color: var(--bad); padding: 20px; white-space: pre-wrap; }
+.jarvis-line { display: flex; gap: 10px; font-size: 13.5px; color: var(--ink-2); padding: 12px; border-radius: var(--r); background: var(--bg-2); border: 1px solid var(--line); }
+.jarvis-line svg { width: 17px; height: 17px; color: var(--jarvis); flex: none; margin-top: 1px; }
+.jarvis-line b { color: var(--ink); font-weight: 600; }
+.ahead.ask p svg { color: var(--info); }

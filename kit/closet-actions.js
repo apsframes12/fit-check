@@ -2,12 +2,18 @@
 // Self-contained: needs only the shared store passed in.
 //   closet.today                         -> { ok, items:[names], why:[..] }  today's picked outfit
 //   closet.wore          {items?:[names]} -> logs what you wore (no items = today's pick); pieces go to the hamper when due
-//   closet.laundry_done  {items?:[names]} -> hamper back to clean (no items = everything)
+//   closet.laundry_done  {date?, items?:[names]} -> "I did laundry today": logs it on Docket and empties the hamper
+//                        (everything worn on or before that day). With items, only those pieces, nothing logged. Alias: closet.did_laundry
+//   closet.laundry_schedule {days:[0..6], time:'HH:MM'} -> changes the usual wash night on Docket (default Sunday 8 PM)
 //   closet.laundry       {items:[names]|'all', state:'clean'|'dirty'}
 //   closet.to_hamper     {items:[names]}
 //   closet.add_item      {name, kind?, colors?:[..]} -> adds a piece with no photo yet ("I bought white Air Force 1s")
 //   closet.find          {text}          -> matching pieces
-const P = 'closet.pieces', W = 'closet.wears', D = 'closet.daily', PR = 'closet.profile';
+import { occursOn, fromYmd, atTime, ymd as ymdT, addDays, sod } from './time.js';
+const P = 'closet.pieces', W = 'closet.wears', D = 'closet.daily', PR = 'closet.profile', DI = 'docket.items';
+// Laundry lives on Docket: one repeating "Laundry" task (fixed id, Sunday night by default) plus a done
+// one-off "Laundry" task for any other day he says he did it. A wash night only counts once it's checked off.
+export const LAUNDRY_ID = 'laundry-weekly';
 const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 export const todayKey = () => ymd(new Date());
 
@@ -67,12 +73,72 @@ export async function unwear(store, day) {
   }
   await store.putMany(P, upd);
 }
+// Clean again: given pieces, or everything worn on or before `day` (laundry that night covers that day's clothes).
 export async function laundryDone(store, ids = null, day = todayKey()) {
-  const upd = (await store.all(P)).filter((p) => ids ? ids.includes(p.id) : (p.state === 'hamper' || (p.wears || 0) > 0)).map((p) => ({ ...p, state: 'clean', wears: 0 }));
+  const dirty = (p) => p.state === 'hamper' || (p.wears || 0) > 0;
+  const upd = (await store.all(P)).filter((p) => ids ? ids.includes(p.id) : dirty(p) && (!p.last_worn || p.last_worn <= day)).map((p) => ({ ...p, state: 'clean', wears: 0 }));
   await store.putMany(P, upd);
-  const pr = (await store.get(PR, 'me')) || { id: 'me', prefs: {}, learned: {} };
-  await store.put(PR, { ...pr, prefs: { ...(pr.prefs || {}), last_laundry: day } });
+  if (!ids) {
+    const pr = (await store.get(PR, 'me')) || { id: 'me', prefs: {}, learned: {} };
+    const last = pr.prefs?.last_laundry;
+    if (!last || last < day) await store.put(PR, { ...pr, prefs: { ...(pr.prefs || {}), last_laundry: day } });
+  }
   return upd.length;
+}
+
+// ----- laundry on Docket -----
+export async function ensureLaundrySchedule(store, days = [0], time = '20:00') {
+  const all = await store.all(DI, { withDeleted: true });
+  if (all.some((i) => i.id === LAUNDRY_ID)) return null; // exists (or he deleted it: leave it gone)
+  let first = sod(new Date()); while (!days.includes(first.getDay())) first = addDays(first, 1);
+  return store.put(DI, { id: LAUNDRY_ID, kind: 'task', title: 'Laundry', notes: 'Tell Jarvis "I did laundry" and Fit Check empties the hamper.',
+    category_id: 'cat-personal', start_at: atTime(first, time).toISOString(), end_at: null, all_day: false, done: false, priority: 0,
+    location: '', url: '', course: '', dress: null, remind: [], recur: { freq: 'weekly', interval: 1, days }, recur_skip: [], recur_done: [],
+    checklist: [], source: 'fitcheck', laundry: true, created_at: Date.now() });
+}
+export async function setLaundrySchedule(store, days, time) {
+  await ensureLaundrySchedule(store, days, time || '20:00');
+  const it = await store.get(DI, LAUNDRY_ID); if (!it) return null;
+  const s = new Date(it.start_at);
+  if (time) { const [h, m] = time.split(':').map(Number); s.setHours(h, m || 0, 0, 0); }
+  return store.put(DI, { ...it, start_at: s.toISOString(), recur: { ...(it.recur || { freq: 'weekly', interval: 1 }), days: days.slice().sort() } });
+}
+const isLaundry = (i) => i.laundry || i.id === LAUNDRY_ID || /^\s*(did |do )?(the )?laundry\b/i.test(i.title || '');
+// Days he actually did laundry (checked off on Docket), newest last.
+export async function laundryDays(store, back = 60) {
+  const from = ymdT(addDays(sod(new Date()), -back)); const out = new Set();
+  for (const i of await store.all(DI)) {
+    if (!isLaundry(i)) continue;
+    if (i.recur) for (const d of i.recur_done || []) { if (d >= from) out.add(d); }
+    else if (i.done && i.start_at) { const d = ymdT(new Date(i.start_at)); if (d >= from) out.add(d); }
+  }
+  return [...out].sort();
+}
+// The usual wash nights from Docket (falls back to Sunday).
+export async function washDays(store) {
+  const it = await store.get(DI, LAUNDRY_ID);
+  return it && it.recur && it.recur.days && it.recur.days.length ? it.recur.days : [0];
+}
+// Record laundry on a day: checks off that night's repeating task, or adds a done one-off.
+export async function logLaundry(store, day = todayKey()) {
+  await ensureLaundrySchedule(store);
+  const it = await store.get(DI, LAUNDRY_ID);
+  if (it && occursOn(it, fromYmd(day))) {
+    if (!(it.recur_done || []).includes(day)) await store.put(DI, { ...it, recur_done: [...(it.recur_done || []), day] });
+  } else if (!(await laundryDays(store, 3)).includes(day)) {
+    const t = day === todayKey() ? new Date() : atTime(fromYmd(day), '20:00');
+    await store.put(DI, { kind: 'task', title: 'Laundry', notes: '', category_id: 'cat-personal', start_at: t.toISOString(), end_at: null, all_day: false,
+      done: true, done_at: Date.now(), priority: 0, remind: [], recur: null, recur_skip: [], recur_done: [], checklist: [], source: 'fitcheck', laundry: true, created_at: Date.now() });
+  }
+  return laundryDone(store, null, day);
+}
+// Catch up from Docket: if laundry was checked off after the last one Fit Check knows about, empty the hamper.
+export async function syncLaundry(store) {
+  const days = await laundryDays(store);
+  const last = days[days.length - 1]; if (!last) return 0;
+  const pr = (await store.get(PR, 'me')) || { prefs: {} };
+  if (pr.prefs?.last_laundry && pr.prefs.last_laundry >= last) return 0;
+  return laundryDone(store, null, last);
 }
 export async function toHamper(store, ids) {
   const upd = (await store.all(P)).filter((p) => ids.includes(p.id)).map((p) => ({ ...p, state: 'hamper' }));
@@ -98,9 +164,19 @@ export async function apply(store, a) {
       await wear(store, list, p.date || todayKey(), { said: a.said || null, source: a.source || 'jarvis' });
       return { ok: true, logged: await by(list), missing };
     }
-    case 'laundry_done': return { ok: true, cleaned: await laundryDone(store, names.length ? ids : null), missing };
+    case 'laundry_done': case 'did_laundry': {
+      if (names.length) return { ok: ids.length > 0, cleaned: await laundryDone(store, ids), missing };
+      const day = /^\d{4}-\d{2}-\d{2}$/.test(p.date || '') ? p.date : todayKey();
+      const n = await logLaundry(store, day);
+      return { ok: true, date: day, cleaned: n, logged_on_docket: true };
+    }
+    case 'laundry_schedule': {
+      const days = (Array.isArray(p.days) ? p.days : [0]).map(Number).filter((d) => d >= 0 && d <= 6);
+      await setLaundrySchedule(store, days.length ? days : [0], /^\d{1,2}:\d{2}$/.test(p.time || '') ? p.time : null);
+      return { ok: true, days: days.length ? days : [0] };
+    }
     case 'laundry':
-      if ((p.state || 'clean') === 'clean') return { ok: true, cleaned: await laundryDone(store, names.length ? ids : null), missing };
+      if ((p.state || 'clean') === 'clean') return names.length ? { ok: true, cleaned: await laundryDone(store, ids), missing } : apply(store, { ...a, type: 'closet.laundry_done' });
       if (p.items === 'all') { const all = (await store.all(P)).filter((x) => x.wash_after > 0).map((x) => x.id); return { ok: true, moved: await toHamper(store, all) }; }
       return { ok: ids.length > 0, moved: await toHamper(store, ids), missing };
     case 'to_hamper': return { ok: ids.length > 0, moved: await by(ids), count: await toHamper(store, ids), missing };

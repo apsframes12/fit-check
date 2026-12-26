@@ -50,7 +50,7 @@ export function install(store) {
   P('Navy tie', 'tie', ['navy'], []);
   P('Black beanie', 'beanie', ['black'], []);
   P('Black backpack', 'bag', ['black'], []);
-  mem.set(key('closet.profile', 'me'), { id: 'me', prefs: { styles: ['clean', 'streetwear'], wash_days: [0, 3], shorts_above: 72 }, learned: { item: {}, pair: {}, style: { clean: 2, streetwear: 1.4 }, color: { black: 1, white: 1.2, navy: .6 } } });
+  mem.set(key('closet.profile', 'me'), { id: 'me', prefs: { styles: ['clean', 'streetwear'], shorts_above: 72, last_laundry: ymd(addDays(today, -12)) }, learned: { item: {}, pair: {}, style: { clean: 2, streetwear: 1.4 }, color: { black: 1, white: 1.2, navy: .6 } } });
   const at = (k, h, m = 0) => { const d = addDays(today, k); d.setHours(h, m, 0, 0); return d.toISOString(); };
   const ev = (title, k, h, m, dur, extra = {}) => mem.set(key('docket.items', 'e' + n), { id: 'e' + n++, kind: 'event', title, start_at: at(k, h, m), end_at: new Date(+new Date(at(k, h, m)) + dur * 6e4).toISOString(), ...extra });
   ev('Legacy client call', 0, 14, 0, 45); ev('Karate', 0, 18, 0, 75, { dress: 'athletic' }); ev('DECA District competition', 3, 8, 0, 480);

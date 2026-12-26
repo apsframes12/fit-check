@@ -87,7 +87,7 @@ export async function deletePiece(id) {
 // ---------- profile ----------
 export const DEFAULT_PREFS = {
   styles: [], colors_love: [], colors_avoid: [], shorts_above: 72, runs: 0, likes_caps: false, likes_chains: false, likes_shorts: true,
-  repeat_days: 14, wash_days: [0], auto_wash: false, last_laundry: null, never: [], home: null, school_days: [1, 2, 3, 4, 5],
+  repeat_days: 14, last_laundry: null, never: [], home: null, school_days: [1, 2, 3, 4, 5],
 };
 export async function profile() {
   const p = await store.get(C.profile, 'me');
@@ -107,27 +107,29 @@ export const wear = (ids, day = today(), context = {}) => A.wear(store, ids, day
 export const unwear = (day) => A.unwear(store, day);
 export const laundryDone = (ids = null) => A.laundryDone(store, ids);
 export const toHamper = (ids) => A.toHamper(store, ids);
-// Wash days: when "assume it's done" is on, the hamper empties itself the morning after a wash day.
-export async function autoLaundry() {
-  const pr = await profile(); const P = pr.prefs;
-  if (!P.auto_wash || !P.wash_days?.length) return 0;
-  const now = new Date();
-  for (let back = 1; back <= 7; back++) {
-    const d = addDays(sod(now), -back);
-    if (P.wash_days.includes(d.getDay())) {
-      if (!P.last_laundry || P.last_laundry < ymd(d)) {
-        const pieces = await allPieces();
-        // only what was worn before that wash day
-        const ids = pieces.filter((p) => (p.state === 'hamper' || p.wears > 0) && p.last_worn && p.last_worn < ymd(d)).map((p) => p.id);
-        if (!ids.length) { P.last_laundry = ymd(d); await saveProfile(pr); return 0; }
-        const n = await laundryDone(ids);
-        const pr2 = await profile(); pr2.prefs.last_laundry = ymd(d); await saveProfile(pr2);
-        return n;
-      }
-      break;
-    }
+// Laundry lives on Docket (see kit/closet-actions.js). "Laundry done" logs it there too.
+export const logLaundry = (day = today()) => A.logLaundry(store, day);
+export const laundryDays = () => A.laundryDays(store);
+export const washDays = () => A.washDays(store);
+export const setWashDays = (days) => A.setLaundrySchedule(store, days);
+export async function syncLaundry() { await A.ensureLaundrySchedule(store); return A.syncLaundry(store); }
+// Next expected wash night. If he did laundry in the last few days (back from a trip), the next usual night is skipped.
+export async function nextWash(lastLaundry) {
+  const days = await washDays(); const t = sod(new Date());
+  const done = new Set(await laundryDays());
+  for (let i = 0; i <= 14; i++) {
+    const d = addDays(t, i); if (!days.includes(d.getDay())) continue;
+    if (done.has(ymd(d))) continue;
+    if (lastLaundry) { const gap = Math.round((d - new Date(lastLaundry + 'T00:00')) / 864e5); if (gap < 4) continue; }
+    return { i, d };
   }
-  return 0;
+  return null;
+}
+// A usual wash night that went by without being checked off (only asked, never assumed).
+export async function missedWash() {
+  const days = await washDays(); const done = new Set(await laundryDays()); const t = sod(new Date());
+  for (let i = 1; i <= 6; i++) { const d = addDays(t, -i); if (days.includes(d.getDay())) return done.has(ymd(d)) ? null : { d, key: ymd(d) }; }
+  return null;
 }
 
 // ---------- learning taste ----------
