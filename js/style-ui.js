@@ -51,12 +51,12 @@ export async function renderStyle() {
     <div class="block card">
       <div class="kicker">Backup</div>
       <p class="muted small">Your closet lives on this device. Google Drive keeps a private copy (a hidden app folder only the Hideaway apps can see) and keeps your phone and laptop in step.</p>
-      ${!g ? `<p class="small">Google Drive backup is set up once for all your Hideaway apps. The steps are in Docket. When you have the Google client ID, paste it here or in any Hideaway app.</p>
+      ${!g ? `<p class="small">Google is set up once for all your Hideaway apps (steps in Docket, Settings). Paste the client ID here or in any Hideaway app, or send it to Claude to build into every app.</p>
         <div class="row"><input class="input" placeholder="Google client ID" data-cid><button class="btn" data-savecid>Save</button></div>`
       : conn ? `<p class="small"><b>Connected</b>${google.email('drive') ? ` as ${esc(google.email('drive'))}` : ''} · ${st.status === 'idle' ? 'backed up' : esc(st.status)}</p>
         ${inboxLine()}
         <div class="row"><button class="btn" data-backup>${I.cloudup}Back up photos now</button><button class="btn ghost" data-disc>Disconnect</button></div>`
-      : `<div class="row"><button class="btn primary" data-conn>${I.cloudup}Connect Google Drive</button></div>`}
+      : `<p class="small muted">One sign-in covers every Hideaway app: connecting here, in Docket or in Stack connects the others on this browser too.</p><div class="row"><button class="btn primary" data-conn>${I.cloudup}Connect Google Drive</button></div>`}
       <div class="row" style="margin-top:10px"><button class="btn ghost" data-export>Download closet data</button></div>
     </div>
   </section>`;
